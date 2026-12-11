@@ -1,0 +1,174 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Happy New Year 2027</title>
+<meta name="claude:search" content="A looping New Year fireworks animation. Separate rockets shoot up one by one, each bursting into a letter, spelling Happy New Year 2027, followed by a fireworks finale. Tap to replay.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link href="https://fonts.googleapis.com/css2?family=Kanit:wght@700&display=swap" rel="stylesheet">
+<style>
+/* Full-screen night sky: NEW above, YEAR below */
+:root{--sky:#000;--sky2:#000;color-scheme:dark}
+html,body{height:100%}
+body{background:linear-gradient(var(--sky),var(--sky2));overflow:hidden;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));touch-action:manipulation}
+canvas{position:fixed;inset:0;width:100%;height:100%;cursor:pointer}
+</style>
+<canvas id="sky" role="img" aria-label="Fireworks that spell Happy New Year 2027"></canvas>
+<script>
+const c=document.getElementById('sky'),x=c.getContext('2d');
+const colors=['#ffc857','#ff6b8b','#5ee6d0','#8fa8ff','#fff6e0'];
+let W,H,words=[],sparks=[],rockets=[],flashes=[],stars=[],f=0,last=0,acc=0;
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const pick=()=>colors[Math.random()*colors.length|0];
+// pre-rendered soft light, much cheaper than shadowBlur
+const glows={};
+for(const col of colors){
+  const o=document.createElement('canvas');o.width=o.height=64;
+  const g=o.getContext('2d'),r=g.createRadialGradient(32,32,0,32,32,32);
+  r.addColorStop(0,col);r.addColorStop(.25,col+'88');r.addColorStop(1,col+'00');
+  g.fillStyle=r;g.fillRect(0,0,64,64);glows[col]=o;
+}
+function glow(px,py,r,col,a){x.globalAlpha=a;x.drawImage(glows[col],px-r,py-r,r*2,r*2);}
+
+// one entry per letter, so each gets its own rocket
+function sample(text,cy,size){
+  const o=document.createElement('canvas');o.width=W;o.height=H;
+  const g=o.getContext('2d',{willReadFrequently:true});
+  g.font=`700 ${size}px Kanit, sans-serif`;g.textBaseline='middle';
+  const gap=size*.08,widths=[...text].map(ch=>g.measureText(ch).width);
+  let left=(W-widths.reduce((a,b)=>a+b)-gap*(text.length-1))/2;
+  const step=Math.max(5,Math.round(size/22));
+  return [...text].flatMap((ch,n)=>{
+    g.clearRect(0,0,W,H);g.fillText(ch,left,cy);
+    const cx=left+widths[n]/2;left+=widths[n]+gap;
+    if(ch===' ')return [];
+    const px=g.getImageData(0,0,W,H).data,col=colors[words.length%colors.length],dots=[];
+    for(let y=0;y<H;y+=step)for(let i=0;i<W;i+=step)
+      if(px[(y*W+i)*4+3]>128)dots.push({tx:i,ty:y,r:step*.38,col,ph:rnd(0,6.3),k:rnd(.05,.1)});
+    const letter={cx,cy,size,col,dots,on:false,age:0,at:0};words.push(letter);return letter;
+  });
+}
+function build(){
+  const d=Math.min(devicePixelRatio||1,1.25);
+  W=innerWidth;H=innerHeight;c.width=W*d;c.height=H*d;x.setTransform(d,0,0,d,0,0);
+  // widest line is NEW YEAR, about 5.6 font sizes across
+  const size=Math.min(W*.16,H*.2);
+  words=[];let at=15;
+  ['HAPPY','NEW YEAR','2027'].forEach((line,row)=>{
+    for(const l of sample(line,H/2+(row-1)*size*1.05,size)){l.at=at;at+=20;}
+    at+=25;
+  });
+  stars=Array.from({length:Math.round(W*H/9000)},()=>({x:rnd(0,W),y:rnd(0,H),r:rnd(.3,1.1)}));
+  // stars never move: paint them once as the canvas background
+  const bg=document.createElement('canvas');bg.width=W;bg.height=H;
+  const b=bg.getContext('2d');b.fillStyle='rgba(255,246,224,.35)';
+  for(const t of stars){b.beginPath();b.arc(t.x,t.y,t.r,0,6.283);b.fill();}
+  c.style.background=`url(${bg.toDataURL()}) 0 0/100% 100%`;
+  restart();
+}
+function restart(){f=-90;sparks=[];rockets=[];flashes=[];for(const w of words){w.on=false;w.age=0;w.img=null}x.clearRect(0,0,W,H);}
+function burst(px,py,col,n,power,type='peony'){
+  n=Math.min(n,Math.max(0,800-sparks.length));
+  const col2=pick();
+  for(let i=0;i<n;i++){
+    const ring=type==='ring',a=ring?i/n*6.283:rnd(0,6.283);
+    // sqrt spread fills the sphere, brighter towards the rim
+    const v=(ring?1:Math.pow(Math.random(),.35))*power;
+    sparks.push({x:px,y:py,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:1,
+      col:type==='willow'?'#ffc857':type==='double'&&v<power*.75?col2:col,
+      drag:type==='willow'?.972:.955,g:type==='willow'?.035:.045,
+      fade:type==='willow'?rnd(.006,.01):rnd(.011,.02),tw:type==='glitter'||type==='willow'});
+  }
+  flashes.push({x:px,y:py,r:power*14,col,life:1});
+}
+function launch(tx,ty,col,word){rockets.push({sx:tx+(word?rnd(-8,8):rnd(-40,40)),tx,ty,col,word,t:0});}
+function explode(r){
+  const p=Math.min(W,H)/55;
+  if(r.word){burst(r.tx,r.ty,r.col,55,p*.75,'double');burst(r.tx,r.ty,'#fff6e0',14,p*.9,'glitter');}
+  else{
+    const type=['peony','ring','willow','glitter','double'][Math.random()*5|0],s=rnd(.9,1.5);
+    burst(r.tx,r.ty,r.col,type==='ring'?45:90,p*s,type);
+    if(type==='ring')burst(r.tx,r.ty,pick(),35,p*s*.55,'ring');
+  }
+  if(r.word){r.word.on=true;
+    for(const d of r.word.dots){const a=rnd(0,6.283),v=rnd(.2,1)*r.word.size/22;
+      d.x=r.tx;d.y=r.ty;d.vx=Math.cos(a)*v;d.vy=Math.sin(a)*v;}}
+}
+// one step = 1/60 s
+function step(){
+  f++;
+  for(const w of words)if(f===w.at)launch(w.cx,w.cy,w.col,w);
+  if(f>480&&f<700&&f%24===0)launch(rnd(W*.08,W*.92),rnd(H*.08,H*.8),pick());
+  if(f===760)for(const w of words){w.on=false;
+    for(const d of w.dots)if(Math.random()<.5)sparks.push({x:d.x,y:d.y,vx:rnd(-2,2),vy:rnd(-3,1),life:rnd(.4,1),col:d.col,drag:.96,g:.05,fade:.015,tw:true});}
+  if(f>860)restart();
+  for(const w of words)if(w.on){w.age++;
+    for(const d of w.dots){
+      if(w.age<18){d.x+=d.vx;d.y+=d.vy;d.vx*=.9;d.vy*=.9;}
+      else{d.x+=(d.tx-d.x)*d.k;d.y+=(d.ty-d.y)*d.k;}
+    }}
+  rockets=rockets.filter(r=>{
+    r.t+=1/60;const e=1-(1-Math.min(r.t,1))**2;
+    r.x=r.sx+(r.tx-r.sx)*e;r.y=H+(r.ty-H)*e;
+    if(r.t<.95&&f%2)sparks.push({x:r.x+rnd(-2,2),y:r.y+rnd(0,8),vx:rnd(-.5,.5),vy:rnd(0,1.2),life:rnd(.3,.7),col:'#ffc857',drag:.95,g:.04,fade:.03,tw:true});
+    if(r.t>=1){explode(r);return false}return true;
+  });
+  sparks=sparks.filter(s=>{s.px=s.x;s.py=s.y;s.vx*=s.drag;s.vy=s.vy*s.drag+s.g;s.x+=s.vx;s.y+=s.vy;s.life-=s.fade;return s.life>0});
+  flashes=flashes.filter(l=>(l.life-=.07)>0);
+}
+function dot(px,py,r,col){x.fillStyle=col;x.beginPath();x.arc(px,py,r,0,6.283);x.fill();}
+function draw(){
+  x.globalCompositeOperation='destination-out';x.globalAlpha=1;
+  x.fillStyle='rgba(0,0,0,.22)';x.fillRect(0,0,W,H);
+  x.globalCompositeOperation='lighter';
+  for(const l of flashes)glow(l.x,l.y,l.r,l.col,l.life*l.life*.35);
+  for(const r of rockets){glow(r.x,r.y,16,'#ffc857',.9);x.globalAlpha=1;dot(r.x,r.y,2.5,'#fff6e0');}
+  // group sparks by colour and brightness so each group is a single stroke call
+  const groups=new Map();
+  for(const s of sparks){
+    if(s.tw&&s.life<.6&&Math.random()<.4)continue;
+    const lv=Math.min(3,Math.ceil(s.life*4)),key=(s.life>.85?'#fff6e0':s.col)+lv;
+    let path=groups.get(key);if(!path)groups.set(key,path=new Path2D());
+    path.moveTo(s.px??s.x,s.py??s.y);path.lineTo(s.x,s.y);
+  }
+  x.lineCap='round';
+  for(const [key,path] of groups){
+    const lv=+key.slice(7);x.strokeStyle=key.slice(0,7);
+    x.globalAlpha=lv*.07;x.lineWidth=3+lv*2;x.stroke(path); // soft halo
+    x.globalAlpha=.25+lv*.25;x.lineWidth=.7+lv*.6;x.stroke(path);
+  }
+  x.globalCompositeOperation='source-over';
+  for(const w of words)if(w.on){
+    if(w.age>75){ // settled: reuse one cached picture per letter
+      w.img??=cache(w);x.globalAlpha=1;x.drawImage(w.img.o,w.img.x,w.img.y);
+      const d=w.dots[Math.random()*w.dots.length|0];
+      if(Math.random()<.1)dot(d.tx,d.ty,d.r*1.6,'#fff6e0');
+    }else{x.globalAlpha=1;for(const d of w.dots)dot(d.x,d.y,d.r,d.col);}
+  }
+  x.globalCompositeOperation='source-over';x.globalAlpha=1;
+}
+function cache(w){
+  const xs=w.dots.map(d=>d.tx),ys=w.dots.map(d=>d.ty),pad=24;
+  const left=Math.min(...xs)-pad,top=Math.min(...ys)-pad;
+  const o=document.createElement('canvas');
+  o.width=Math.max(...xs)-left+pad;o.height=Math.max(...ys)-top+pad;
+  const g=o.getContext('2d');
+  g.globalAlpha=.07;
+  for(const d of w.dots)g.drawImage(glows[d.col],d.tx-left-d.r*4,d.ty-top-d.r*4,d.r*8,d.r*8);
+  g.globalAlpha=1;g.fillStyle=w.col;g.beginPath();
+  for(const d of w.dots){g.moveTo(d.tx-left+d.r,d.ty-top);g.arc(d.tx-left,d.ty-top,d.r,0,6.283);}
+  g.fill();return {o,x:left,y:top};
+}
+function loop(t){
+  acc+=Math.min(t-(last||t),100);last=t;
+  let n=0;
+  while(acc>=1000/60&&n<3){step();acc-=1000/60;n++;}
+  if(n===3)acc=0; // slow device: skip ahead instead of piling up work
+  if(n)draw();
+  requestAnimationFrame(loop);
+}
+build();
+requestAnimationFrame(loop);
+document.fonts?.load('700 100px Kanit').then(build,()=>{});
+let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(build,200)});
+c.addEventListener('pointerdown',restart);
+</script>
+
+</body></html>
